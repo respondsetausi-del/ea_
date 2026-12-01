@@ -27,8 +27,13 @@ export function sql(): postgres.Sql {
   if (!url) throw new Error("DATABASE_URL must be set");
   globalThis.__naptuneSql = postgres(url, {
     prepare: false,
-    max: 3,
-    idle_timeout: 20,
+    // The shared database has 60 slots for the whole project, and this site held
+    // 17 of them on 1 Dec (16 idle) because every serverless instance kept a pool
+    // of 3. One connection per instance and a short idle life is enough for a
+    // dashboard; a full pool is how the site and the robots stopped writing on
+    // 11 Nov and 23 Nov.
+    max: 1,
+    idle_timeout: 5,
     connect_timeout: 15,
     // Never keep one connection forever: a socket the pooler dropped quietly is replaced in time.
     max_lifetime: 60 * 5,
