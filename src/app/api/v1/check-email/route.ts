@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   // Look up the email across all EAs in app_users
   const { data: appUsers, error } = await supabase
     .from("app_users")
-    .select("id, is_active, ea_id")
+    .select("id, is_active, ea_id, status, access_expires_at")
     .eq("email", email);
 
   if (error) {
@@ -65,10 +65,15 @@ export async function POST(req: NextRequest) {
 
   const found = appUsers && appUsers.length > 0;
   const activeUsers = appUsers?.filter((u) => u.is_active) ?? [];
+  // Only a live licence counts as "seen": approved, active and not expired.
+  // The sign-in answer below is unchanged; this is the activity record.
+  const liveUsers = activeUsers.filter(
+    (u) => u.status === "approved" && (u.access_expires_at === null || new Date(u.access_expires_at).getTime() > Date.now()),
+  );
 
-  // Update last_seen for all matching active records
-  if (activeUsers.length > 0) {
-    const ids = activeUsers.map((u) => u.id);
+  // Update last_seen for matching live records only.
+  if (liveUsers.length > 0) {
+    const ids = liveUsers.map((u) => u.id);
     await supabase
       .from("app_users")
       .update({ last_seen: new Date().toISOString() })

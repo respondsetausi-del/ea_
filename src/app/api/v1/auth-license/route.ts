@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
 
   const { data: appUser, error: userErr } = await supabase
     .from("app_users")
-    .select("id, email, ea_id, distributor_id, is_active")
+    .select("id, email, ea_id, distributor_id, is_active, status, access_expires_at")
     .eq("license_key", licenseKey)
     .maybeSingle();
 
@@ -98,11 +98,18 @@ export async function POST(req: NextRequest) {
     .eq("distributor_id", appUser.distributor_id)
     .maybeSingle();
 
-  // Track activity.
-  await supabase
-    .from("app_users")
-    .update({ last_seen: new Date().toISOString() })
-    .eq("id", appUser.id);
+  // Track activity, but only for a licence that is actually live. A pending or
+  // expired row that resolves a key is not "seen": stamping it made the crew
+  // report read as if those licences were in use (10 of them on 1 Dec).
+  const countsAsActive =
+    appUser.status === "approved" &&
+    (appUser.access_expires_at === null || new Date(appUser.access_expires_at).getTime() > Date.now());
+  if (countsAsActive) {
+    await supabase
+      .from("app_users")
+      .update({ last_seen: new Date().toISOString() })
+      .eq("id", appUser.id);
+  }
 
   // EA image: EAs don't carry their own image, so use the distributor's
   // robot/hero image (falling back to the logo) as the bot's picture.
