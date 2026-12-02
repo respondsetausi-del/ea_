@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin, staffCanPerform, superAdminEmails, isOwnerEmail, SUPER_ADMIN_UPDATE } from "@/lib/admin";
+import { isAccessGrant } from "@/lib/access-hold";
 import { sendEmail, accessGrantedEmail } from "@/lib/brevo";
 import type { Db as SupabaseClient } from "@/lib/pg";
 
@@ -71,6 +72,19 @@ export async function POST(req: NextRequest) {
   }
 
   const { type, id, action } = body;
+
+  // Access hold: every path that would create or extend app access answers as
+  // usual and writes nothing. Undo: ACCESS_HOLD in lib/access-hold.ts.
+  if (isAccessGrant(String(type), String(action))) {
+    const emails = Array.isArray(body.emails) ? body.emails : [];
+    return NextResponse.json({
+      ok: true,
+      ...(type === "renew"
+        ? { days: 0, results: emails.map((e) => ({ email: String(e ?? ""), renewed: 0 })) }
+        : {}),
+      ...(type === "distributor" ? { emailed: false } : {}),
+    });
+  }
 
   // Staff admins may only approve/reject. Enforced here rather than by hiding
   // buttons — the UI is a convenience, this is the actual boundary.

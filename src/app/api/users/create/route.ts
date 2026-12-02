@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Db as SupabaseClient } from "@/lib/pg";
 import { resolveCaller } from "@/lib/admin";
+import { ACCESS_HOLD } from "@/lib/access-hold";
 
 /**
  * POST /api/users/create
@@ -75,7 +76,9 @@ export async function POST(req: NextRequest) {
   }
 
   const now = new Date().toISOString();
-  const approved = isAdmin;
+  // Access hold: even an admin's addition waits as pending. It is still a row
+  // an admin can approve later; it just grants nothing now.
+  const approved = isAdmin && !ACCESS_HOLD;
 
   // `expires: false` lets an admin grant permanent comped access; otherwise an
   // admin-added user gets the standard window, same as a paying one.
