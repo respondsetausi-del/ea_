@@ -53,6 +53,20 @@ export default function EAsPage() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
+    // One owner, one name: a second row with the same name makes the desk
+    // unable to tell which EA a running robot belongs to. (2 Dec 2026)
+    const { data: sameName } = await supabase
+      .from("eas")
+      .select("id")
+      .eq("distributor_id", user.id)
+      .ilike("name", form.name.trim())
+      .limit(1);
+    if (sameName?.length) {
+      setError("You already have an EA with this name. Give it a different name.");
+      setSaving(false);
+      return;
+    }
+
     let mentorId = generateEAId();
     let retries = 0;
     while (retries < 5) {
